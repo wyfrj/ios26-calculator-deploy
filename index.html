@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>iOS 26 液态玻璃计算器</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --primary-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            --glass-bg: rgba(255, 255, 255, 0.1);
+            --glass-border: rgba(255, 255, 255, 0.2);
+            --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+            --blur-amount: 20px;
+            --transition-speed: 0.4s;
+            --liquid-color-1: rgba(102, 126, 234, 0.6);
+            --liquid-color-2: rgba(118, 75, 162, 0.6);
+            --neon-glow: 0 0 20px rgba(102, 126, 234, 0.5);
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
+            padding: 20px;
+            position: relative;
+            overflow: hidden;
+            margin: 0;
+        }
+
+        /* 粒子连线背景 */
+        .particles-bg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            overflow: hidden;
+        }
+
+        #particles-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 400px;
+            z-index: 1;
+        }
+
+        .calculator {
+            background: var(--glass-bg);
+            backdrop-filter: blur(var(--blur-amount));
+            -webkit-backdrop-filter: blur(var(--blur-amount));
+            border-radius: 30px;
+            border: 1px solid var(--glass-border);
+            box-shadow: 
+                var(--glass-shadow),
+                inset 0 1px 0 rgba(255, 255, 255, 0.2),
+                inset 0 -1px 0 rgba(0, 0, 0, 0.1);
+            padding: 30px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* 液态玻璃层 */
+        .liquid-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(
+                135deg,
+                rgba(255, 255, 255, 0.1) 0%,
+                rgba(255, 255, 255, 0.05) 100%
+            );
+            border-radius: 30px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .display {
+            background: rgba(0, 0, 0, 0.2);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 25px;
+            margin-bottom: 25px;
+            text-align: right;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 
+                inset 0 2px 10px rgba(0, 0, 0, 0.1),
+                0 2px 20px rgba(0, 0, 0, 0.05);
+            position: relative;
+            overflow: hidden;
+            min-height: 120px;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+        }
+
+        .display::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: linear-gradient(90deg, 
+                transparent, 
+                rgba(255, 255, 255, 0.3), 
+                transparent);
+        }
+
+        .previous-operand {
+            font-size: 1.2rem;
+            color: rgba(255, 255, 255, 0.7);
+            margin-bottom: 10px;
+            min-height: 24px;
+            word-break: break-all;
+        }
+
+        .current-operand {
+            font-size: 3rem;
+            font-weight: 300;
+            color: white;
+            line-height: 1;
+            word-break: break-all;
+        }
+
+        .buttons-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+            position: relative;
+            z-index: 1;
+        }
+
+        .button {
+            aspect-ratio: 1;
+            border: none;
+            border-radius: 20px;
+            font-size: 1.5rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all var(--transition-speed) cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 液态按钮效果 */
+        .button::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: inherit;
+            border-radius: inherit;
+            z-index: -1;
+        }
+
+        .button::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 0;
+            height: 0;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.3);
+            transform: translate(-50%, -50%);
+            transition: width 0.6s, height 0.6s;
+            z-index: 0;
+        }
+
+        .button:active::after {
+            width: 300px;
+            height: 300px;
+        }
+
+        /* 按钮类型样式 */
+        .number {
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            box-shadow: 
+                0 4px 15px rgba(0, 0, 0, 0.1),
+                inset 0 1px 0 rgba(255, 255, 255, 0.2);
+        }
+
+        .number:hover {
+            background: rgba(255, 255, 255, 0.25);
+            transform: translateY(-2px);
+            box-shadow: 
+                0 6px 20px rgba(0, 0, 0, 0.15),
+                inset 0 1px 0 rgba(255, 255, 255, 0.3);
+        }
+
+        .operator {
+            background: rgba(102, 126, 234, 0.3);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            box-shadow: 
+                0 4px 15px rgba(102, 126, 234, 0.2),
+                inset 0 1px 0 rgba(255, 255, 255, 0.2);
+        }
+
+        .operator:hover {
+            background: rgba(102, 126, 234, 0.4);
+            transform: translateY(-2px);
+            box-shadow: 
+                0 6px 20px rgba(102, 126, 234, 0.3),
+                var(--neon-glow),
+                inset 0 1px 0 rgba(255, 255, 255, 0.3);
+        }
+
+        .equals {
+            background: rgba(118, 75, 162, 0.4);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            box-shadow: 
+                0 4px 15px rgba(118, 75, 162, 0.3),
+                inset 0 1px 0 rgba(255, 255, 255, 0.2);
+        }
+
+        .equals:hover {
+            background: rgba(118, 75, 162, 0.5);
+            transform: translateY(-2px);
+            box-shadow: 
+                0 6px 20px rgba(118, 75, 162, 0.4),
+                0 0 30px rgba(118, 75, 162, 0.5),
+                inset 0 1px 0 rgba(255, 255, 255, 0.3);
+        }
+
+        .function {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            box-shadow: 
+                0 4px 15px rgba(0, 0, 0, 0.1),
+                inset 0 1px 0 rgba(255, 255, 255, 0.2);
+        }
+
+        .function:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translateY(-2px);
+            box-shadow: 
+                0 6px 20px rgba(0, 0, 0, 0.15),
+                inset 0 1px 0 rgba(255, 255, 255, 0.3);
+        }
+
+        .zero {
+            grid-column: span 2;
+            aspect-ratio: 2/1;
+        }
+
+        /* 按钮按下效果 */
+        .button:active {
+            transform: translateY(1px) scale(0.98);
+            transition: transform 0.1s;
+        }
+
+        /* 图标按钮 */
+        .button i {
+            font-size: 1.3rem;
+        }
+
+        /* 标题和描述 */
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #fff 0%, #a8edea 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 10px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        .header p {
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 1.1rem;
+            font-weight: 300;
+        }
+
+        /* 响应式设计 */
+        @media (max-width: 480px) {
+            .calculator {
+                padding: 20px;
+                border-radius: 25px;
+            }
+            
+            .display {
+                padding: 20px;
+                border-radius: 15px;
+                min-height: 100px;
+            }
+            
+            .current-operand {
+                font-size: 2.5rem;
+            }
+            
+            .buttons-grid {
+                gap: 12px;
+            }
+            
+            .button {
+                border-radius: 15px;
+                font-size: 1.3rem;
+            }
+            
+            .header h1 {
+                font-size: 2rem;
+            }
+        }
+
+        @media (max-width: 350px) {
+            .calculator {
+                padding: 15px;
+            }
+            
+            .buttons-grid {
+                gap: 10px;
+            }
+            
+            .button {
+                font-size: 1.2rem;
+            }
+            
+            .current-operand {
+                font-size: 2rem;
+            }
+        }
+
+        /* 主题切换按钮 */
+        .theme-toggle {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: var(--glass-bg);
+            backdrop-filter: blur(var(--blur-amount));
+            border: 1px solid var(--glass-border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            color: white;
+            font-size: 1.2rem;
+            transition: all var(--transition-speed);
+            z-index: 100;
+            box-shadow: var(--glass-shadow);
+        }
+
+        .theme-toggle:hover {
+            transform: rotate(180deg) scale(1.1);
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        /* 加载动画 */
+        .calculator::after {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: linear-gradient(
+                45deg,
+                transparent 30%,
+                rgba(255, 255, 255, 0.1) 50%,
+                transparent 70%
+            );
+            animation: shine 3s infinite linear;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        @keyframes shine {
+            0% {
+                transform: translateX(-100%) translateY(-100%) rotate(45deg);
+            }
+            100% {
+                transform: translateX(100%) translateY(100%) rotate(45deg);
+            }
+        }
+
+        /* 键盘焦点样式 */
+        .button:focus {
+            outline: none;
+            box-shadow: 
+                0 0 0 3px rgba(102, 126, 234, 0.5),
+                var(--neon-glow);
+        }
+
+        /* 禁用状态 */
+        .button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+
+        .button:disabled:hover {
+            background: inherit;
+            box-shadow: inherit;
+        }
+    </style>
+</head>
+<body>
+    <!-- 粒子连线背景 -->
+    <div class="particles-bg">
+        <!-- Canvas将通过JavaScript添加 -->
+    </div>
+
+    <!-- 主题切换按钮 -->
+    <div class="theme-toggle" id="themeToggle">
+        <i class="fas fa-palette"></i>
+    </div>
+
+    <div class="container">
+        <div class="header">
+            <h1>iOS 26 液态玻璃</h1>
+            <p>仿iOS 26液态玻璃特效计算器</p>
+        </div>
+
+        <div class="calculator">
+            <div class="liquid-layer"></div>
+            
+            <div class="display">
+                <div class="previous-operand" id="previousOperand"></div>
+                <div class="current-operand" id="currentOperand">0</div>
+            </div>
+
+            <div class="buttons-grid">
+                <!-- 第一行 -->
+                <button class="button function" data-action="clear">
+                    <i class="fas fa-backspace"></i>
+                </button>
+                <button class="button function" data-action="clear-all">C</button>
+                <button class="button function" data-action="percentage">%</button>
+                <button class="button operator" data-action="divide">÷</button>
+
+                <!-- 第二行 -->
+                <button class="button number" data-number="7">7</button>
+                <button class="button number" data-number="8">8</button>
+                <button class="button number" data-number="9">9</button>
+                <button class="button operator" data-action="multiply">×</button>
+
+                <!-- 第三行 -->
+                <button class="button number" data-number="4">4</button>
+                <button class="button number" data-number="5">5</button>
+                <button class="button number" data-number="6">6</button>
+                <button class="button operator" data-action="subtract">−</button>
+
+                <!-- 第四行 -->
+                <button class="button number" data-number="1">1</button>
+                <button class="button number" data-number="2">2</button>
+                <button class="button number" data-number="3">3</button>
+                <button class="button operator" data-action="add">+</button>
+
+                <!-- 第五行 -->
+                <button class="button number zero" data-number="0">0</button>
+                <button class="button function" data-action="decimal">.</button>
+                <button class="button equals" data-action="equals">=</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 粒子系统
+        class ParticleSystem {
+            constructor() {
+                this.canvas = document.createElement('canvas');
+                this.canvas.id = 'particles-canvas';
+                this.ctx = this.canvas.getContext('2d');
+                this.particles = [];
+                this.mouse = { x: null, y: null, radius: 100 };
+                this.colors = [
+                    '#4ecdc4', '#ff6b6b', '#ffe66d', '#1dd1a1', '#ff9ff3',
+                    '#667eea', '#764ba2', '#f093fb', '#f5576c'
+                ];
+                
+                this.init();
+            }
+
+            init() {
+                // 创建canvas并添加到背景
+                const bg = document.querySelector('.particles-bg');
+                if (bg) {
+                    bg.appendChild(this.canvas);
+                    this.resizeCanvas();
+                    window.addEventListener('resize', () => this.resizeCanvas());
+                    
+                    // 鼠标移动事件
+                    document.addEventListener('mousemove', (e) => {
+                        this.mouse.x = e.x;
+                        this.mouse.y = e.y;
+                    });
+                    
+                    document.addEventListener('mouseout', () => {
+                        this.mouse.x = null;
+                        this.mouse.y = null;
+                    });
+                    
+                    // 创建粒子
+                    this.createParticles();
+                    
+                    // 开始动画
+                    this.animate();
+                }
+            }
+
+            resizeCanvas() {
+                this.canvas.width = window.innerWidth;
+                this.canvas.height = window.innerHeight;
+            }
+
+            createParticles() {
+                const particleCount = Math.min(100, Math.floor((window.innerWidth * window.innerHeight) / 10000));
+                
+                for (let i = 0; i < particleCount; i++) {
+                    this.particles.push({
+                        x: Math.random() * this.canvas.width,
+                        y: Math.random() * this.canvas.height,
+                        size: Math.random() * 3 + 1,
+                        speedX: Math.random() * 1 - 0.5,
+                        speedY: Math.random() * 1 - 0.5,
+                        color: this.colors[Math.floor(Math.random() * this.colors.length)],
+                        originalColor: null
+                    });
+                }
+            }
+
+            animate() {
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                
+                // 更新和绘制粒子
+                for (let i = 0; i < this.particles.length; i++) {
+                    const p = this.particles[i];
+                    
+                    // 更新位置
+                    p.x += p.speedX;
+                    p.y += p.speedY;
+                    
+                    // 边界检查
+                    if (p.x > this.canvas.width) p.x = 0;
+                    if (p.x < 0) p.x = this.canvas.width;
+                    if (p.y > this.canvas.height) p.y = 0;
+                    if (p.y < 0) p.y = this.canvas.height;
+                    
+                    // 绘制粒子
+                    this.ctx.beginPath();
+                    this.ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    this.ctx.fillStyle = p.color;
+                    this.ctx.fill();
+                    
+                    // 粒子间连线
+                    for (let j = i + 1; j < this.particles.length; j++) {
+                        const p2 = this.particles[j];
+                        const distance = Math.sqrt(
+                            Math.pow(p.x - p2.x, 2) + Math.pow(p.y - p2.y, 2)
+                        );
+                        
+                        if (distance < 100) {
+                            this.ctx.beginPath();
+                            this.ctx.strokeStyle = `rgba(255, 255, 255, ${0.2 * (1 - distance/100)})`;
+                            this.ctx.lineWidth = 0.5;
+                            this.ctx.moveTo(p.x, p.y);
+                            this.ctx.lineTo(p2.x, p2.y);
+                            this.ctx.stroke();
+                        }
+                    }
+                    
+                    // 鼠标连线
+                    if (this.mouse.x !== null && this.mouse.y !== null) {
+                        const distanceToMouse = Math.sqrt(
+                            Math.pow(p.x - this.mouse.x, 2) + Math.pow(p.y - this.mouse.y, 2)
+                        );
+                        
+                        if (distanceToMouse < this.mouse.radius) {
+                            // 改变粒子颜色
+                            if (!p.originalColor) p.originalColor = p.color;
+                            p.color = '#ffffff';
+                            
+                            // 绘制到鼠标的连线
+                            this.ctx.beginPath();
+                            this.ctx.strokeStyle = `rgba(255, 255, 255, ${0.5 * (1 - distanceToMouse/this.mouse.radius)})`;
+                            this.ctx.lineWidth = 1;
+                            this.ctx.moveTo(p.x, p.y);
+                            this.ctx.lineTo(this.mouse.x, this.mouse.y);
+                            this.ctx.stroke();
+                            
+                            // 粒子被鼠标吸引
+                            const force = (this.mouse.radius - distanceToMouse) / this.mouse.radius;
+                            p.x += (this.mouse.x - p.x) * force * 0.05;
+                            p.y += (this.mouse.y - p.y) * force * 0.05;
+                        } else if (p.originalColor) {
+                            // 恢复原色
+                            p.color = p.originalColor;
+                            p.originalColor = null;
+                        }
+                    }
+                }
+                
+                requestAnimationFrame(() => this.animate());
+            }
+        }
+
+        class LiquidGlassCalculator {
+            constructor() {
+                this.previousOperandElement = document.getElementById('previousOperand');
+                this.currentOperandElement = document.getElementById('currentOperand');
+                this.currentOperand = '0';
+                this.previousOperand = '';
+                this.operation = undefined;
+                this.waitingForNewOperand = false;
+                this.themeToggle = document.getElementById('themeToggle');
+                this.isDarkTheme = true;
+                
+                this.init();
+            }
+
+            init() {
+                // 初始化按钮事件
+                this.setupButtonEvents();
+                
+                // 初始化键盘支持
+                this.setupKeyboardSupport();
+                
+                // 初始化主题切换
+                this.setupThemeToggle();
+                
+                // 更新显示
+                this.updateDisplay();
+            }
+
+            setupButtonEvents() {
+                const buttons = document.querySelectorAll('.button');
+                buttons.forEach(button => {
+                    button.addEventListener('click', () => {
+                        this.handleButtonClick(button);
+                        this.createRippleEffect(button);
+                    });
+                    
+                    // 添加触摸反馈
+                    button.addEventListener('touchstart', () => {
+                        button.classList.add('active');
+                    });
+                    
+                    button.addEventListener('touchend', () => {
+                        setTimeout(() => {
+                            button.classList.remove('active');
+                        }, 150);
+                    });
+                });
+            }
+
+            createRippleEffect(button) {
+                const ripple = document.createElement('span');
+                const rect = button.getBoundingClientRect();
+                const size = Math.max(rect.width, rect.height);
+                const x = event.clientX - rect.left - size / 2;
+                const y = event.clientY - rect.top - size / 2;
+                
+                ripple.style.cssText = `
+                    position: absolute;
+                    border-radius: 50%;
+                    background: rgba(255, 255, 255, 0.6);
+                    transform: scale(0);
+                    animation: ripple 0.6s linear;
+                    width: ${size}px;
+                    height: ${size}px;
+                    top: ${y}px;
+                    left: ${x}px;
+                    pointer-events: none;
+                    z-index: 1;
+                `;
+                
+                // 添加动画关键帧
+                if (!document.querySelector('#ripple-animation')) {
+                    const style = document.createElement('style');
+                    style.id = 'ripple-animation';
+                    style.textContent = `
+                        @keyframes ripple {
+                            to {
+                                transform: scale(4);
+                                opacity: 0;
+                            }
+                        }
+                    `;
+                    document.head.appendChild(style);
+                }
+                
+                button.appendChild(ripple);
+                setTimeout(() => ripple.remove(), 600);
+            }
+
+            handleButtonClick(button) {
+                const action = button.dataset.action;
+                const number = button.dataset.number;
+                
+                if (number !== undefined) {
+                    this.appendNumber(number);
+                } else if (action !== undefined) {
+                    this.handleAction(action);
+                }
+                
+                this.updateDisplay();
+            }
+
+            appendNumber(number) {
+                if (this.waitingForNewOperand) {
+                    this.currentOperand = number;
+                    this.waitingForNewOperand = false;
+                } else {
+                    this.currentOperand = this.currentOperand === '0' ? number : this.currentOperand + number;
+                }
+            }
+
+            handleAction(action) {
+                switch (action) {
+                    case 'clear':
+                        this.clear();
+                        break;
+                    case 'clear-all':
+                        this.clearAll();
+                        break;
+                    case 'decimal':
+                        this.addDecimal();
+                        break;
+                    case 'percentage':
+                        this.percentage();
+                        break;
+                    case 'equals':
+                        this.calculate();
+                        break;
+                    case 'add':
+                    case 'subtract':
+                    case 'multiply':
+                    case 'divide':
+                        this.chooseOperation(action);
+                        break;
+                }
+            }
+
+            clear() {
+                if (this.currentOperand.length > 1) {
+                    this.currentOperand = this.currentOperand.slice(0, -1);
+                    if (this.currentOperand === '') {
+                        this.currentOperand = '0';
+                    }
+                } else {
+                    this.currentOperand = '0';
+                }
+            }
+
+            clearAll() {
+                this.currentOperand = '0';
+                this.previousOperand = '';
+                this.operation = undefined;
+                this.waitingForNewOperand = false;
+            }
+
+            addDecimal() {
+                if (this.waitingForNewOperand) {
+                    this.currentOperand = '0.';
+                    this.waitingForNewOperand = false;
+                } else if (!this.currentOperand.includes('.')) {
+                    this.currentOperand += '.';
+                }
+            }
+
+            percentage() {
+                const current = parseFloat(this.currentOperand);
+                if (!isNaN(current)) {
+                    this.currentOperand = (current / 100).toString();
+                }
+            }
+
+            chooseOperation(operation) {
+                if (this.currentOperand === '0') return;
+                
+                if (this.previousOperand !== '') {
+                    this.calculate();
+                }
+                
+                this.operation = operation;
+                this.previousOperand = this.currentOperand;
+                this.waitingForNewOperand = true;
+            }
+
+            calculate() {
+                let computation;
+                const prev = parseFloat(this.previousOperand);
+                const current = parseFloat(this.currentOperand);
+                
+                if (isNaN(prev) || isNaN(current)) return;
+                
+                switch (this.operation) {
+                    case 'add':
+                        computation = prev + current;
+                        break;
+                    case 'subtract':
+                        computation = prev - current;
+                        break;
+                    case 'multiply':
+                        computation = prev * current;
+                        break;
+                    case 'divide':
+                        if (current === 0) {
+                            this.showError('不能除以零');
+                            return;
+                        }
+                        computation = prev / current;
+                        break;
+                    default:
+                        return;
+                }
+                
+                // 格式化结果
+                this.currentOperand = this.formatNumber(computation);
+                this.operation = undefined;
+                this.previousOperand = '';
+                this.waitingForNewOperand = true;
+            }
+
+            formatNumber(number) {
+                const stringNumber = number.toString();
+                
+                // 如果是科学计数法，直接返回
+                if (stringNumber.includes('e')) {
+                    return stringNumber;
+                }
+                
+                // 处理小数位数
+                const integerDigits = parseFloat(stringNumber.split('.')[0]);
+                const decimalDigits = stringNumber.split('.')[1];
+                
+                let integerDisplay;
+                if (isNaN(integerDigits)) {
+                    integerDisplay = '';
+                } else {
+                    integerDisplay = integerDigits.toLocaleString('zh-CN', {
+                        maximumFractionDigits: 0
+                    });
+                }
+                
+                if (decimalDigits != null) {
+                    // 限制小数位数
+                    const maxDecimalDigits = 8;
+                    const trimmedDecimal = decimalDigits.length > maxDecimalDigits 
+                        ? decimalDigits.substring(0, maxDecimalDigits) 
+                        : decimalDigits;
+                    
+                    return `${integerDisplay}.${trimmedDecimal}`;
+                } else {
+                    return integerDisplay;
+                }
+            }
+
+            showError(message) {
+                this.currentOperand = message;
+                this.previousOperand = '';
+                this.operation = undefined;
+                this.waitingForNewOperand = true;
+                
+                // 3秒后恢复
+                setTimeout(() => {
+                    this.clearAll();
+                    this.updateDisplay();
+                }, 3000);
+            }
+
+            updateDisplay() {
+                this.currentOperandElement.textContent = this.currentOperand;
+                
+                if (this.operation != null) {
+                    const operatorSymbols = {
+                        'add': '+',
+                        'subtract': '−',
+                        'multiply': '×',
+                        'divide': '÷'
+                    };
+                    
+                    this.previousOperandElement.textContent = 
+                        `${this.formatNumber(parseFloat(this.previousOperand))} ${operatorSymbols[this.operation]}`;
+                } else {
+                    this.previousOperandElement.textContent = '';
+                }
+            }
+
+            setupKeyboardSupport() {
+                document.addEventListener('keydown', (event) => {
+                    // 防止重复处理
+                    if (event.repeat) return;
+                    
+                    const key = event.key;
+                    
+                    // 数字键
+                    if (key >= '0' && key <= '9') {
+                        this.appendNumber(key);
+                        this.updateDisplay();
+                        this.highlightButton(`[data-number="${key}"]`);
+                    }
+                    
+                    // 运算符键
+                    else if (key === '+') {
+                        this.chooseOperation('add');
+                        this.updateDisplay();
+                        this.highlightButton('[data-action="add"]');
+                    }
+                    else if (key === '-') {
+                        this.chooseOperation('subtract');
+                        this.updateDisplay();
+                        this.highlightButton('[data-action="subtract"]');
+                    }
+                    else if (key === '*') {
+                        this.chooseOperation('multiply');
+                        this.updateDisplay();
+                        this.highlightButton('[data-action="multiply"]');
+                    }
+                    else if (key === '/') {
+                        event.preventDefault(); // 防止浏览器搜索
+                        this.chooseOperation('divide');
+                        this.updateDisplay();
+                        this.highlightButton('[data-action="divide"]');
+                    }
+                    
+                    // 其他功能键
+                    else if (key === '.') {
+                        this.addDecimal();
+                        this.updateDisplay();
+                        this.highlightButton('[data-action="decimal"]');
+                    }
+                    else if (key === 'Enter' || key === '=') {
+                        this.calculate();
+                        this.updateDisplay();
+                        this.highlightButton('[data-action="equals"]');
+                    }
+                    else if (key === 'Escape' || key === 'Delete') {
+                        this.clearAll();
+                        this.updateDisplay();
+                        this.highlightButton('[data-action="clear-all"]');
+                    }
+                    else if (key === 'Backspace') {
+                        this.clear();
+                        this.updateDisplay();
+                        this.highlightButton('[data-action="clear"]');
+                    }
+                    else if (key === '%') {
+                        this.percentage();
+                        this.updateDisplay();
+                        this.highlightButton('[data-action="percentage"]');
+                    }
+                });
+            }
+
+            highlightButton(selector) {
+                const button = document.querySelector(selector);
+                if (button) {
+                    button.classList.add('active');
+                    setTimeout(() => {
+                        button.classList.remove('active');
+                    }, 150);
+                }
+            }
+
+            setupThemeToggle() {
+                this.themeToggle.addEventListener('click', () => {
+                    this.toggleTheme();
+                });
+            }
+
+            toggleTheme() {
+                this.isDarkTheme = !this.isDarkTheme;
+                const root = document.documentElement;
+                
+                if (this.isDarkTheme) {
+                    // 深色主题 - 适合粒子效果
+                    document.body.style.background = 'linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%)';
+                    root.style.setProperty('--primary-gradient', 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)');
+                    root.style.setProperty('--glass-bg', 'rgba(255, 255, 255, 0.1)');
+                    this.themeToggle.innerHTML = '<i class="fas fa-palette"></i>';
+                } else {
+                    // 浅色主题 - 适合粒子效果
+                    document.body.style.background = 'linear-gradient(135deg, #8EC5FC 0%, #E0C3FC 100%)';
+                    root.style.setProperty('--primary-gradient', 'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)');
+                    root.style.setProperty('--glass-bg', 'rgba(255, 255, 255, 0.25)');
+                    this.themeToggle.innerHTML = '<i class="fas fa-moon"></i>';
+                }
+                
+                // 添加切换动画
+                this.themeToggle.style.transform = 'rotate(180deg) scale(1.1)';
+                setTimeout(() => {
+                    this.themeToggle.style.transform = '';
+                }, 300);
+            }
+        }
+
+        // 初始化粒子系统和计算器
+        document.addEventListener('DOMContentLoaded', () => {
+            new ParticleSystem();
+            new LiquidGlassCalculator();
+        });
+    </script>
+</body>
+</html>
